@@ -1,3 +1,20 @@
+## 0.17.0 - 2026-11-28
+
+### Breaking Changes
+
+- Add `ReceiveError::DataSourceType` and `SubmitError::Metadata` error variants
+- Plugins are now dropped at shutdown before `PluginManager::shutdown` runs
+
+### Fixes
+
+- Fix crash at shutdown for plugins that register multiple callbacks
+- Fix crash when a log message contains `%`
+- Fix `collectd_log_raw!` with more than one format argument
+- Fix memory leaks in metadata and cached rates
+- Return errors instead of panicking or ignoring unexpected data from collectd
+- Clamp out of range `CdTime` conversions instead of panicking or wrapping
+- `collectd_log` truncates at a null character instead of panicking
+
 ## 0.16.1 - 2026-11-12
 
 - Fix compilation when no other dependency enables the `std` feature of `log`
