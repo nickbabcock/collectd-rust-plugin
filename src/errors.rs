@@ -91,6 +91,15 @@ pub enum ReceiveError {
         /// Stringly typed error message
         msg: &'static str,
     },
+
+    /// A data source has a type that is not known
+    DataSourceType {
+        /// plugin where the error originates
+        plugin: String,
+
+        /// the unknown type
+        type_: i32,
+    },
 }
 
 impl fmt::Display for ReceiveError {
@@ -110,6 +119,9 @@ impl fmt::Display for ReceiveError {
             } => {
                 write!(f, "plugin: {}, field: {}: {}", plugin, field, msg)
             }
+            ReceiveError::DataSourceType { ref plugin, type_ } => {
+                write!(f, "plugin: {}, unknown data source type: {}", plugin, type_)
+            }
         }
     }
 }
@@ -122,7 +134,7 @@ impl error::Error for ReceiveError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             ReceiveError::Utf8 { ref err, .. } => Some(err),
-            ReceiveError::Metadata { .. } => None,
+            ReceiveError::Metadata { .. } | ReceiveError::DataSourceType { .. } => None,
         }
     }
 }
@@ -141,6 +153,15 @@ pub enum SubmitError {
         /// The underlying error
         err: ArrayError,
     },
+
+    /// Collectd did not accept a metadata entry
+    Metadata {
+        /// Key of the entry
+        key: String,
+
+        /// The error code that collectd returned
+        code: i32,
+    },
 }
 
 impl fmt::Display for SubmitError {
@@ -150,6 +171,9 @@ impl fmt::Display for SubmitError {
                 write!(f, "plugin_dispatch_values returned an error: {}", code)
             }
             SubmitError::Field { name, .. } => write!(f, "error submitting {}", name),
+            SubmitError::Metadata { ref key, code } => {
+                write!(f, "unable to add metadata {} (code: {})", key, code)
+            }
         }
     }
 }
@@ -161,7 +185,7 @@ impl error::Error for SubmitError {
 
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
-            SubmitError::Dispatch(_code) => None,
+            SubmitError::Dispatch(_) | SubmitError::Metadata { .. } => None,
             SubmitError::Field { ref err, .. } => Some(err),
         }
     }
@@ -228,6 +252,19 @@ pub enum FfiError<'a> {
 
     /// Collectd gave us field that contains invalid UTF-8 characters
     Utf8(&'static str, Utf8Error),
+
+    /// Collectd did not accept the registration of a plugin callback
+    Register {
+        callback: &'static str,
+        plugin: String,
+        code: i32,
+    },
+
+    /// A plugin name contains a null character
+    PluginName(String),
+
+    /// Collectd called a plugin that has already been dropped
+    Dropped,
 }
 
 impl fmt::Display for FfiError<'_> {
@@ -253,6 +290,19 @@ impl fmt::Display for FfiError<'_> {
             }
             FfiError::Plugin(_) => write!(f, "plugin encountered an error"),
             FfiError::Utf8(field, ref _e) => write!(f, "UTF-8 error for field: {}", field),
+            FfiError::Register {
+                callback,
+                ref plugin,
+                code,
+            } => write!(
+                f,
+                "unable to register {} callback for plugin {} (code: {})",
+                callback, plugin, code
+            ),
+            FfiError::Dropped => write!(f, "plugin was called after it was dropped"),
+            FfiError::PluginName(ref name) => {
+                write!(f, "plugin name contains a null character: {}", name)
+            }
         }
     }
 }
